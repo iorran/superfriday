@@ -2,104 +2,73 @@
  * MongoDB Database Client
  * Uses mongodb driver for database operations
  * Compatible with MongoDB Atlas from Vercel
- * 
- * Uses a singleton pattern that works well with Next.js hot reload
+ *
+ * Uses a global singleton to survive Next.js hot reloads and Vercel
+ * Fluid Compute instance reuse, preventing MongoTopologyClosedError.
  */
 
 import { MongoClient, Db } from 'mongodb'
 
-// Get database URL from environment variable
 const databaseUrl = process.env.MONGODB_URI || process.env.DATABASE_URL
 
 if (!databaseUrl) {
   throw new Error('MONGODB_URI or DATABASE_URL environment variable is required')
 }
 
-// Use global to store the client in development (prevents multiple connections during hot reload)
 declare global {
   var _mongoClient: MongoClient | undefined
-  var _mongoDb: Db | undefined
+  var _mongoConnectPromise: Promise<MongoClient> | undefined
 }
 
-let client: MongoClient | null = null
-let db: Db | null = null
+const clientOptions = {
+  maxPoolSize: 10,
+  minPoolSize: 2,
+  maxIdleTimeMS: 30000,
+  serverSelectionTimeoutMS: 5000,
+  socketTimeoutMS: 45000,
+  connectTimeoutMS: 10000,
+}
+
+const dbName = databaseUrl!.split('/').pop()?.split('?')[0] || 'superfriday'
 
 /**
- * Get MongoDB database instance
- * Uses singleton pattern for connection reuse
+ * Single shared MongoClient (global singleton). Survives Next.js hot reloads
+ * and Vercel Fluid Compute instance reuse. Reused by Better Auth too, so the
+ * whole app holds ONE connection pool — avoids exhausting the Atlas connection
+ * limit, which is what triggers MongoTopologyClosedError.
  */
-export const getDatabase = async (): Promise<Db> => {
-  if (!databaseUrl) {
-    throw new Error('MONGODB_URI or DATABASE_URL environment variable is required')
+const getClient = (): MongoClient => {
+  if (!global._mongoClient) {
+    global._mongoClient = new MongoClient(databaseUrl!, clientOptions)
   }
-
-  // Connection pool options for better performance
-  const clientOptions = {
-    maxPoolSize: 10, // Maximum number of connections in the pool
-    minPoolSize: 2, // Minimum number of connections to maintain
-    maxIdleTimeMS: 30000, // Close connections after 30 seconds of inactivity
-    serverSelectionTimeoutMS: 5000, // How long to try selecting a server
-    socketTimeoutMS: 45000, // How long a send or receive on a socket can take before timeout
-    connectTimeoutMS: 10000, // How long to wait for initial connection
-  }
-
-  // In development, use global to prevent multiple connections during hot reload
-  if (process.env.NODE_ENV === 'development') {
-    if (!global._mongoClient) {
-      global._mongoClient = new MongoClient(databaseUrl, clientOptions)
-      await global._mongoClient.connect()
-      // Verify connection is established
-      await global._mongoClient.db('admin').command({ ping: 1 })
-      console.log('MongoDB connected (development)')
-    } else {
-      // Verify existing connection is still alive
-      try {
-        await global._mongoClient.db('admin').command({ ping: 1 })
-      } catch {
-        // Connection lost, reconnect
-        console.log('MongoDB connection lost, reconnecting...')
-        await global._mongoClient.connect()
-        await global._mongoClient.db('admin').command({ ping: 1 })
-        console.log('MongoDB reconnected (development)')
-      }
-    }
-    client = global._mongoClient
-
-    if (!global._mongoDb) {
-      const dbName = databaseUrl.split('/').pop()?.split('?')[0] || 'superfriday'
-      global._mongoDb = global._mongoClient.db(dbName)
-    }
-    db = global._mongoDb
-  } else {
-    // In production, create new connection if needed
-    if (!client) {
-      client = new MongoClient(databaseUrl, clientOptions)
-      await client.connect()
-      // Verify connection is established
-      await client.db('admin').command({ ping: 1 })
-      console.log('MongoDB connected (production)')
-    } else {
-      // Verify existing connection is still alive
-      try {
-        await client.db('admin').command({ ping: 1 })
-      } catch {
-        // Connection lost, reconnect
-        console.log('MongoDB connection lost, reconnecting...')
-        await client.connect()
-        await client.db('admin').command({ ping: 1 })
-        console.log('MongoDB reconnected (production)')
-      }
-    }
-
-    if (!db) {
-      const dbName = databaseUrl.split('/').pop()?.split('?')[0] || 'superfriday'
-      db = client.db(dbName)
-    }
-  }
-
-  return db
+  return global._mongoClient
 }
 
+/**
+ * Synchronous Db handle. The driver lazily connects on the first operation,
+ * so this is safe to pass to adapters that need a Db at module init
+ * (e.g. Better Auth's mongodbAdapter).
+ */
+export const getDbSync = (): Db => getClient().db(dbName)
 
+/**
+ * Get MongoDB database instance.
+ * Awaits a cached connect promise so concurrent callers share one client.
+ * Driver's topology monitor handles reconnects.
+ */
+export const getDatabase = async (): Promise<Db> => {
+  const client = getClient()
+  if (!global._mongoConnectPromise) {
+    global._mongoConnectPromise = client.connect().catch((err) => {
+      // Clear so next call retries instead of caching the rejection
+      global._mongoConnectPromise = undefined
+      throw err
+    })
+    global._mongoConnectPromise.then(() =>
+      console.log(`MongoDB connected (${process.env.NODE_ENV})`)
+    )
+  }
 
-
+  await global._mongoConnectPromise
+  return client.db(dbName)
+}

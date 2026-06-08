@@ -5,67 +5,8 @@
 
 import { betterAuth } from 'better-auth'
 import { mongodbAdapter } from 'better-auth/adapters/mongodb'
-import { MongoClient, Db } from 'mongodb'
 import { headers } from 'next/headers'
-
-// Get database URL from environment variable
-const databaseUrl = process.env.MONGODB_URI || process.env.DATABASE_URL
-
-if (!databaseUrl) {
-  throw new Error('MONGODB_URI or DATABASE_URL environment variable is required')
-}
-
-// Use global to store the auth client in development (prevents topology closed errors during hot reload)
-declare global {
-  var _mongoAuthClient: MongoClient | undefined
-  var _mongoAuthDb: Db | undefined
-}
-
-// Create a dedicated MongoDB connection for Better Auth
-// We need to initialize it synchronously, so we'll use a lazy initialization pattern
-const getAuthDb = (): Db => {
-  if (!databaseUrl) {
-    throw new Error('MONGODB_URI or DATABASE_URL environment variable is required')
-  }
-
-  const dbName = databaseUrl.split('/').pop()?.split('?')[0] || 'superfriday'
-
-  if (process.env.NODE_ENV === 'development') {
-    if (!global._mongoAuthClient) {
-      global._mongoAuthClient = new MongoClient(databaseUrl, {
-        maxPoolSize: 10,
-        minPoolSize: 2,
-        maxIdleTimeMS: 30000,
-        serverSelectionTimeoutMS: 5000,
-        socketTimeoutMS: 45000,
-        connectTimeoutMS: 10000,
-      })
-      global._mongoAuthDb = global._mongoAuthClient.db(dbName)
-      // Connect in background (non-blocking)
-      global._mongoAuthClient.connect().catch(err => {
-        console.error('Better Auth MongoDB connection error:', err)
-      })
-    }
-    return global._mongoAuthDb!
-  }
-
-  if (!global._mongoAuthClient) {
-    global._mongoAuthClient = new MongoClient(databaseUrl, {
-      maxPoolSize: 10,
-      minPoolSize: 2,
-      maxIdleTimeMS: 30000,
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-      connectTimeoutMS: 10000,
-    })
-    global._mongoAuthDb = global._mongoAuthClient.db(dbName)
-    // Connect in background (non-blocking)
-    global._mongoAuthClient.connect().catch(err => {
-      console.error('Better Auth MongoDB connection error:', err)
-    })
-  }
-  return global._mongoAuthDb!
-}
+import { getDbSync } from './db'
 
 const baseURL = process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_BETTER_AUTH_URL
 if (!baseURL || baseURL.trim() === '') {
@@ -84,7 +25,7 @@ if (!process.env.BETTER_AUTH_SECRET) {
 }
 
 export const auth = betterAuth({
-  database: mongodbAdapter(getAuthDb()),
+  database: mongodbAdapter(getDbSync()),
   emailAndPassword: {
     enabled: true,
   },
