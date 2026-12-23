@@ -53,11 +53,6 @@ const InvoiceGroup = ({
     : null
   const groupCurrency = groupClient?.currency || 'EUR'
 
-  const totalAmount = useMemo(
-    () => invoices.reduce((sum, inv) => sum + (inv.invoice_amount || 0), 0),
-    [invoices]
-  )
-
   const pendingCount = useMemo(
     () => invoices.filter(inv => !inv.sentToClient || !inv.sentToAccountant).length,
     [invoices]
@@ -89,9 +84,15 @@ const InvoiceGroup = ({
     }
 
     return Object.entries(byYear)
-      .map(([year, yearInvoices]) => ({ year: Number(year), invoices: yearInvoices }))
+      .map(([year, yearInvoices]) => ({
+        year: Number(year),
+        invoices: yearInvoices,
+        total: yearInvoices.reduce((sum, inv) => sum + (inv.invoice_amount || 0), 0),
+      }))
       .sort((a, b) => b.year - a.year)
   }, [invoices])
+
+  const latestYear = yearSections[0]
 
   return (
     <Card>
@@ -118,16 +119,19 @@ const InvoiceGroup = ({
               )}
             </div>
             <span className="text-sm font-medium text-muted-foreground">
-              {formatCurrency(totalAmount, groupCurrency)}
+              {latestYear && `${latestYear.year}: ${formatCurrency(latestYear.total, groupCurrency)}`}
             </span>
           </div>
         </CollapsibleTrigger>
         <CollapsibleContent>
           <div id={`invoice-group-${groupKey}`} className="p-4 space-y-4" role="list" aria-label={`Invoices de ${clientName}`}>
-            {yearSections.map(({ year, invoices: yearInvoices }) => (
+            {yearSections.map(({ year, invoices: yearInvoices, total }) => (
               <div key={year}>
                 {yearSections.length > 1 && (
-                  <h3 className="text-sm font-medium text-muted-foreground mb-2">{year}</h3>
+                  <h3 className="flex justify-between text-sm font-medium text-muted-foreground mb-2">
+                    <span>{year}</span>
+                    <span>{formatCurrency(total, groupCurrency)}</span>
+                  </h3>
                 )}
                 <div className="space-y-3">
                   {yearInvoices.map((invoice) => (
