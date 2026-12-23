@@ -337,7 +337,7 @@ export const generateInvoicePDF = async (
       doc.font('Helvetica')
         .text('Number of (hours/days)', leftColumnX + 20, currentContentY)
         .text(
-          invoiceData.numberOfDays.toFixed(2),
+          String(Number(invoiceData.numberOfDays.toFixed(2))),
           rightColumnX,
           currentContentY,
           {

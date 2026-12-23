@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useStore } from '@tanstack/react-store'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DateRangePicker } from '@/components/ui/date-range-picker'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/use-toast'
@@ -112,6 +113,7 @@ const InvoiceCreationForm = ({ onSubmit, isLoading = false }: InvoiceCreationFor
     fetchNextNumber()
   }, [clientId])
 
+  const periodStart = useStore(form.store, (state) => state.values.periodStart)
   const dailyRate = selectedClient?.daily_rate || 0
   const numberOfDays = useStore(form.store, (state) => Number(state.values.numberOfDays) || 0)
   const clientCurrency = selectedClient?.currency || 'EUR'
@@ -228,75 +230,38 @@ const InvoiceCreationForm = ({ onSubmit, isLoading = false }: InvoiceCreationFor
             )}
           </form.Field>
 
-          <div className="grid grid-cols-2 gap-4">
-            <form.Field
-              name="periodStart"
-              validators={{
-                onChange: ({ value }) => {
-                  if (!value || value.trim() === '') {
-                    return 'Data de início é obrigatória'
-                  }
-                },
-              }}
-            >
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={field.name}>Data de Início *</Label>
-                  <input
-                    id={field.name}
-                    name={field.name}
-                    type="date"
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    className="w-full p-2 border rounded-md bg-background"
-                    disabled={isLoading}
-                    aria-required="true"
-                    aria-invalid={field.state.meta.errors && field.state.meta.errors.length > 0}
-                  />
-                  {field.state.meta.errors && field.state.meta.errors.length > 0 && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {field.state.meta.errors[0]}
-                    </p>
-                  )}
-                </div>
-              )}
-            </form.Field>
-
-            <form.Field
-              name="periodEnd"
-              validators={{
-                onChange: ({ value }) => {
-                  if (!value || value.trim() === '') {
-                    return 'Data de fim é obrigatória'
-                  }
-                },
-              }}
-            >
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={field.name}>Data de Fim *</Label>
-                  <input
-                    id={field.name}
-                    name={field.name}
-                    type="date"
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    className="w-full p-2 border rounded-md bg-background"
-                    disabled={isLoading}
-                    aria-required="true"
-                    aria-invalid={field.state.meta.errors && field.state.meta.errors.length > 0}
-                  />
-                  {field.state.meta.errors && field.state.meta.errors.length > 0 && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {field.state.meta.errors[0]}
-                    </p>
-                  )}
-                </div>
-              )}
-            </form.Field>
-          </div>
+          <form.Field
+            name="periodEnd"
+            validators={{
+              onChange: ({ value }) => {
+                if (!value) {
+                  return 'Período é obrigatório'
+                }
+              },
+            }}
+          >
+            {(field) => (
+              <div className="space-y-2">
+                <Label htmlFor={field.name}>Período *</Label>
+                <DateRangePicker
+                  id={field.name}
+                  start={periodStart}
+                  end={field.state.value}
+                  onChange={(start, end) => {
+                    form.setFieldValue('periodStart', start)
+                    field.handleChange(end)
+                  }}
+                  disabled={isLoading}
+                  invalid={field.state.meta.errors.length > 0}
+                />
+                {field.state.meta.errors.length > 0 && (
+                  <p className="text-sm text-destructive" role="alert">
+                    {field.state.meta.errors[0]}
+                  </p>
+                )}
+              </div>
+            )}
+          </form.Field>
 
           <form.Field
             name="numberOfDays"
@@ -316,7 +281,7 @@ const InvoiceCreationForm = ({ onSubmit, isLoading = false }: InvoiceCreationFor
                     name={field.name}
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="any" // arrows move by whole days, typed fractions stay valid
                     value={field.state.value || ''}
                     onBlur={field.handleBlur}
                     onChange={(e) => {

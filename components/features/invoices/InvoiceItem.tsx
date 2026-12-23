@@ -20,8 +20,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
-import { FileText, Trash2, CheckCircle2, Circle, Send, Edit, Loader2, Mail, AlertCircle, Download, MoreVertical } from 'lucide-react'
-import { formatCurrency, formatFileSize, formatInvoiceDate } from '@/lib/shared/utils'
+import { FileText, Trash2, CheckCircle2, Circle, Send, Edit, Loader2, Mail, AlertCircle, Download, MoreVertical, CalendarCheck } from 'lucide-react'
+import { formatCurrency, formatFileSize, formatInvoiceDate, formatDate } from '@/lib/shared/utils'
 import type { InvoiceFile, Client } from '@/types'
 
 interface FormattedInvoice {
@@ -36,6 +36,8 @@ interface FormattedInvoice {
   files?: InvoiceFile[]
   sentToClient: boolean
   sentToAccountant: boolean
+  sent_to_client_at?: string | null
+  sent_to_accountant_at?: string | null
   lastModified?: Date
   groupKey?: string
   groupLabel?: string
@@ -321,6 +323,24 @@ const InvoiceItem = ({
               )}
             </button>
           </div>
+
+          {/* Sent dates */}
+          {(invoice.sent_to_client_at || invoice.sent_to_accountant_at) && (
+            <div className="flex items-center gap-x-4 gap-y-1 mt-2 flex-wrap" aria-label="Datas de envio">
+              {invoice.sent_to_client_at && (
+                <span className="inline-flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
+                  <CalendarCheck className="h-3 w-3" aria-hidden="true" />
+                  Cliente: {formatDate(invoice.sent_to_client_at)}
+                </span>
+              )}
+              {invoice.sent_to_accountant_at && (
+                <span className="inline-flex items-center gap-1 text-xs text-purple-700 dark:text-purple-400">
+                  <CalendarCheck className="h-3 w-3" aria-hidden="true" />
+                  Contador: {formatDate(invoice.sent_to_accountant_at)}
+                </span>
+              )}
+            </div>
+          )}
 
         </div>
 
